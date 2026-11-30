@@ -15,6 +15,8 @@
 // manual en DEPLOYMENT-NODE.md (dos peticiones desde redes distintas,
 // confirmar que bloquear una no bloquea la otra).
 
+import { gzipSync } from "node:zlib";
+
 const base = process.argv[2];
 if (!base) {
   console.error("Uso: node verify_prod.mjs <URL_BASE>");
@@ -105,6 +107,17 @@ async function main() {
     const body = await res.json().catch(() => null);
     ok("GET /v1/corpora/ZZ-NOPE -> 404 con lista de corpus disponibles",
       res.status === 404 && /Corpus disponibles/.test(body?.detail ?? ""));
+  }
+
+  // 7) La API no descomprime cuerpos (GHSA-27r3-jxmh-p828). Se manda un gzip
+  //    VÁLIDO, sin bytes sobrantes: no daña ni a un servidor sin corregir.
+  {
+    const res = await fetch(`${base}/v1/statements/propose`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" },
+      body: gzipSync(JSON.stringify({ text_span: "El deudor debe pagar." })),
+    });
+    ok("POST con Content-Encoding gzip -> 415", res.status === 415, `(status=${res.status})`);
   }
 
   console.log("");

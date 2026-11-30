@@ -6,6 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { gzipSync } from "node:zlib";
 import { createApp } from "../server/app.mjs";
 
 process.env.LATIO_RATE_LIMIT_ENABLED = "0"; // se prueba el rate limiter aparte, con su propia instancia
@@ -136,6 +137,18 @@ test("cuerpo JSON malformado -> 422", async () => {
   });
   assert.equal(res.status, 422);
 });
+
+// GHSA-27r3-jxmh-p828: la API no descomprime cuerpos de petición.
+for (const encoding of ["gzip", "deflate", "br"]) {
+  test(`cuerpo con Content-Encoding ${encoding} -> 415`, async () => {
+    const res = await fetch(`${base}/v1/statements/propose`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Content-Encoding": encoding },
+      body: gzipSync(JSON.stringify({ text_span: "El deudor debe pagar." })),
+    });
+    assert.equal(res.status, 415);
+  });
+}
 
 test("ruta desconocida -> 404", async () => {
   const res = await fetch(`${base}/no/existe`);

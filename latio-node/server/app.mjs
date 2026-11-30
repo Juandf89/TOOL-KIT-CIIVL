@@ -188,7 +188,11 @@ export async function createApp() {
 
   // 3) Parseo de body. limit generoso pero acotado; el tope real de
   //    negocio ya lo aplicó el rate limiter arriba (LATIO_MAX_BODY_BYTES).
-  app.use(express.json({ limit: "2mb" }));
+  //    inflate: false -> un Content-Encoding (gzip, deflate...) se rechaza con
+  //    415 sin crear ningún descompresor. Ningún cliente de esta API comprime
+  //    sus peticiones, y por ahí entraba GHSA-27r3-jxmh-p828 (caída del
+  //    proceso con una sola petición).
+  app.use(express.json({ limit: "2mb", inflate: false }));
 
   // -------------------------------------------------------------------
   // raíz / salud
@@ -363,6 +367,10 @@ export async function createApp() {
     // inválido), coherente con el resto de los errores de forma acá.
     if (err.type === "entity.parse.failed" || err instanceof SyntaxError) {
       sendDetail(res, 422, "Cuerpo de la petición no es JSON válido.");
+      return;
+    }
+    if (err.type === "encoding.unsupported") {
+      sendDetail(res, 415, "Content-Encoding no admitido: envíe el cuerpo sin comprimir.");
       return;
     }
     // No exponer detalles internos no anticipados — mismo criterio que un
